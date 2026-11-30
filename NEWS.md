@@ -1,5 +1,8 @@
-## gDRimport 1.13.2 - 2026-11-26
+## gDRimport 1.13.3 - 2026-11-30
 * fix the D300 import of volumes given in microlitres
+
+## gDRimport 1.13.2 - 2026-11-26
+* fix loading a TSV template that has untreated wells only and no concentration column
 
 ## gDRimport 1.13.1 - 2026-11-24
 * synchronize Bioconductor and GitHub versioning
