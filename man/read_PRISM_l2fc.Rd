@@ -28,7 +28,10 @@ identifier and Duration are added as \code{\link{read_PRISM_drc}} adds them.
 }
 \details{
 The LEVEL5 column synonyms are accepted: \code{LFC_cb}, \code{LFC.cb} or \code{LFC} for
-\code{l2fc}, \code{pert_iname} for \code{pert_name} and \code{pert_time} for \code{day}.
+\code{l2fc} and \code{pert_iname} for \code{pert_name}. Without a \code{day} column, \code{day}
+is taken from \code{pert_time}, read as \code{\link{convert_LEVEL5_prism_to_gDR_input}} reads it
+(days as \code{5}, \code{5d} or \code{10 d}, hours as \code{120H}). A \code{day} column given as
+text is read the same way; a numeric one is a number of days.
 }
 \examples{
 points <- read_PRISM_l2fc(

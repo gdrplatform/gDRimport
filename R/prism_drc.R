@@ -74,7 +74,8 @@ read_PRISM_drc <- function(drc_path, meta_data_path = NULL) {
 #' The LEVEL5 column synonyms are accepted: \code{LFC_cb}, \code{LFC.cb} or \code{LFC} for
 #' \code{l2fc} and \code{pert_iname} for \code{pert_name}. Without a \code{day} column, \code{day}
 #' is taken from \code{pert_time}, read as \code{\link{convert_LEVEL5_prism_to_gDR_input}} reads it
-#' (days as \code{5}, \code{5d} or \code{10 d}, hours as \code{120H}).
+#' (days as \code{5}, \code{5d} or \code{10 d}, hours as \code{120H}). A \code{day} column given as
+#' text is read the same way; a numeric one is a number of days.
 #'
 #' @param l2fc_path string, path to the replicate-level PRISM data (CSV).
 #' @param meta_data_path string, path to the DepMap \code{Model.csv} that maps \code{depmap_id}
@@ -108,9 +109,12 @@ read_PRISM_l2fc <- function(l2fc_path, meta_data_path = NULL) {
     found <- intersect(synonyms[[renames[[name]]]], names(points))
     if (!name %in% names(points) && length(found)) data.table::setnames(points, found[1], name)
   }
-  # LEVEL5 gives the time as pert_time, in days or hours
+  # LEVEL5 gives the time as pert_time, in days or hours; a day column given as text ("5d",
+  # "120H") is read the same way, as the LEVEL5 import reads it
   if (!"day" %in% names(points) && "pert_time" %in% names(points)) {
     points$day <- .prism_time_to_hours(points$pert_time) / 24
+  } else if (is.character(points$day)) {
+    points$day <- .prism_time_to_hours(points$day) / 24
   }
   checkmate::assert_names(names(points), must.include = c("l2fc", "pert_name", "pert_dose", "day"))
   if (anyNA(points$day)) {
