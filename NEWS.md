@@ -1,3 +1,6 @@
+## gDRimport 1.13.5 - 2026-12-01
+* add `read_PRISM_l2fc()` to read PRISM's replicate-level log2 fold changes, uncapped, for a refit
+
 ## gDRimport 1.13.4 - 2026-12-01
 * remove the unused Dockerfile, which wrote a GitHub token into an image layer
 
