@@ -1,3 +1,6 @@
+## gDRimport 1.13.4 - 2026-12-01
+* remove the unused Dockerfile, which wrote a GitHub token into an image layer
+
 ## gDRimport 1.13.3 - 2026-11-30
 * fix the D300 import of volumes given in microlitres
 
