@@ -72,7 +72,9 @@ read_PRISM_drc <- function(drc_path, meta_data_path = NULL) {
 #' identifier and Duration are added as \code{\link{read_PRISM_drc}} adds them.
 #'
 #' The LEVEL5 column synonyms are accepted: \code{LFC_cb}, \code{LFC.cb} or \code{LFC} for
-#' \code{l2fc}, \code{pert_iname} for \code{pert_name} and \code{pert_time} for \code{day}.
+#' \code{l2fc} and \code{pert_iname} for \code{pert_name}. Without a \code{day} column, \code{day}
+#' is taken from \code{pert_time}, read as \code{\link{convert_LEVEL5_prism_to_gDR_input}} reads it
+#' (days as \code{5}, \code{5d} or \code{10 d}, hours as \code{120H}).
 #'
 #' @param l2fc_path string, path to the replicate-level PRISM data (CSV).
 #' @param meta_data_path string, path to the DepMap \code{Model.csv} that maps \code{depmap_id}
@@ -101,12 +103,19 @@ read_PRISM_l2fc <- function(l2fc_path, meta_data_path = NULL) {
                            "cell_set", "pert_id", "pert_plate", "x_project_id"), cols)
   points <- data.table::fread(l2fc_path, colClasses = list(character = text_cols))
   synonyms <- .prism_level5_column_synonyms()
-  renames <- c(l2fc = "LFC_cb", pert_name = "pert_iname", day = "pert_time")
+  renames <- c(l2fc = "LFC_cb", pert_name = "pert_iname")
   for (name in names(renames)) {
     found <- intersect(synonyms[[renames[[name]]]], names(points))
     if (!name %in% names(points) && length(found)) data.table::setnames(points, found[1], name)
   }
+  # LEVEL5 gives the time as pert_time, in days or hours
+  if (!"day" %in% names(points) && "pert_time" %in% names(points)) {
+    points$day <- .prism_time_to_hours(points$pert_time) / 24
+  }
   checkmate::assert_names(names(points), must.include = c("l2fc", "pert_name", "pert_dose", "day"))
+  if (anyNA(points$day)) {
+    stop("the time of some rows of 'l2fc_path' could not be read as days or hours")
+  }
   points <- points[is.finite(points$pert_dose) & is.finite(points$l2fc)]
 
   .add_prism_cellline_duration(points, meta_data_path)
@@ -144,4 +153,17 @@ read_PRISM_l2fc <- function(l2fc_path, meta_data_path = NULL) {
   data.table::set(dt, j = idfs$cellline, value = cellline)
   data.table::set(dt, j = idfs$duration, value = as.numeric(dt$day) * 24)
   invisible(dt)
+}
+
+
+# PRISM's time in hours, as the LEVEL5 import reads it: days given as a whole number or with "d"
+# (5, "5d", "10 d"), otherwise hours with an optional "H" ("120H").
+#' @keywords internal
+.prism_time_to_hours <- function(time) {
+  time <- as.character(time)
+  in_days <- grepl("d|^\\d+$", time)
+  hours <- rep(NA_real_, length(time))
+  hours[in_days] <- suppressWarnings(as.numeric(gsub("d", "", time[in_days]))) * 24
+  hours[!in_days] <- suppressWarnings(as.numeric(gsub("H", "", time[!in_days])))
+  hours
 }

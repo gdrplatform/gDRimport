@@ -78,12 +78,20 @@ test_that("read_PRISM_l2fc accepts the LEVEL5 column names and leaves out missin
   raw <- data.table::fread(l2fc_path)
   raw$l2fc[1] <- NA
   data.table::setnames(raw, c("l2fc", "pert_name", "day"), c("LFC", "pert_iname", "pert_time"))
+  # LEVEL5 gives the time in hours or in days
+  raw$pert_time <- rep(c("120H", "5d"), length.out = NROW(raw))
   path <- file.path(dir, "level5.csv")
   data.table::fwrite(raw, path)
 
   points <- read_PRISM_l2fc(path, model_path)
   expect_true(all(c("l2fc", "pert_name", "day") %in% names(points)))
   expect_identical(NROW(points), NROW(raw) - 1L)
+  expect_identical(unique(points$day), 5)
+  expect_identical(unique(points[[gDRutils::get_env_identifiers("duration")]]), 120)
+
+  raw$pert_time[2] <- "five days"
+  data.table::fwrite(raw, path)
+  expect_error(read_PRISM_l2fc(path, model_path), "could not be read as days or hours")
 
   expect_error(read_PRISM_l2fc(l2fc_path), "meta_data_path")
   data.table::fwrite(raw[, -"pert_dose"], path)
@@ -92,4 +100,13 @@ test_that("read_PRISM_l2fc accepts the LEVEL5 column names and leaves out missin
 
 test_that("the PRISM replicate-level data stay an input of the LEVEL5 import", {
   expect_identical(.prism_role(names(data.table::fread(l2fc_path, nrows = 0L))), "prism_data")
+})
+
+test_that(".prism_time_to_hours reads days and hours as the LEVEL5 import does", {
+  time <- c("120H", "5d", "10 d", "5", 72, "0.5d", "24", NA)
+  expect_equal(.prism_time_to_hours(time), c(120, 120, 240, 120, 1728, 12, 576, NA))
+  # the formula the LEVEL5 import used before the helper
+  old <- suppressWarnings(as.numeric(ifelse(grepl("d|^\\d+$", time), as.numeric(gsub("d", "", time)) * 24,
+                                            gsub("H", "", time))))
+  expect_equal(.prism_time_to_hours(time), old)
 })
