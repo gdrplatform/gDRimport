@@ -98,6 +98,23 @@ test_that("read_PRISM_l2fc accepts the LEVEL5 column names and leaves out missin
   expect_error(read_PRISM_l2fc(path, model_path), "pert_dose")
 })
 
+test_that("read_PRISM_l2fc reads a day column given as text as the LEVEL5 import does", {
+  dir <- tempfile()
+  dir.create(dir)
+  raw <- data.table::fread(l2fc_path)
+  raw$day <- rep(c("120H", "5d"), length.out = NROW(raw))
+  path <- file.path(dir, "day_text.csv")
+  data.table::fwrite(raw, path)
+
+  points <- read_PRISM_l2fc(path, model_path)
+  expect_identical(unique(points$day), 5)
+  expect_identical(unique(points[[gDRutils::get_env_identifiers("duration")]]), 120)
+
+  raw$day[2] <- "five days"
+  data.table::fwrite(raw, path)
+  expect_error(read_PRISM_l2fc(path, model_path), "could not be read as days or hours")
+})
+
 test_that("the PRISM replicate-level data stay an input of the LEVEL5 import", {
   expect_identical(.prism_role(names(data.table::fread(l2fc_path, nrows = 0L))), "prism_data")
 })
