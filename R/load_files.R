@@ -8,7 +8,20 @@
 #' @param results_file  data.table, with datapaths and names of results file(s)
 #' or character with file path of results file(s)
 #' @param instrument character
+#' @param concentration_unit string or \code{NULL}, the concentration unit of every drug that no
+#'   more specific level gives a unit for; see \code{\link{resolve_concentration_units}}.
+#' @param drug_units \code{NULL} or a \code{data.frame} with the columns \code{drug} and
+#'   \code{unit}, the unit of the drugs it lists; see \code{\link{resolve_concentration_units}}.
 #' @keywords load_files
+#'
+#' @details
+#' The concentration unit can be given on the wells of the templates (columns or sheets
+#' \code{Unit}, \code{Unit_2}, \code{Unit_3}), in a drug table, in the manifest column
+#' \code{Unit} or by \code{concentration_unit}. \code{load_data()} resolves it to one unit for each
+#' drug with \code{\link{resolve_concentration_units}}, which always runs: the unit columns are
+#' removed from the returned manifest and treatments (a unit left on the drug wells, empty on the
+#' controls, would turn every normalized value into NA), and the units are returned in
+#' \code{units}. Nothing is converted and nothing warns here.
 #'
 #' @examples
 #'  td <- get_test_data()
@@ -16,13 +29,17 @@
 #'
 #' @export
 #'
-#' @return a list with three data.tables for manifest/treatment and results
+#' @return a list with the data.tables \code{manifest}, \code{treatments} and \code{data}, and
+#' \code{units}, the data.table of the unit of each drug (columns \code{drug}, \code{unit},
+#' \code{source} and \code{level}, see \code{\link{resolve_concentration_units}}).
 #'
 load_data <-
   function(manifest_file,
            df_template_files,
            results_file,
-           instrument = "EnVision") {
+           instrument = "EnVision",
+           concentration_unit = NULL,
+           drug_units = NULL) {
 
     assertthat::assert_that(is.character(manifest_file), msg = "'manifest_file' must be a character vector")
     assertthat::assert_that(assertthat::is.readable(manifest_file), msg = "'manifest_file' must be a readable path")
@@ -31,6 +48,8 @@ load_data <-
     assertthat::assert_that(is.character(results_file) || data.table::is.data.table(results_file),
                 msg = "'results_file' must be a character vector or data.table")
     assertthat::assert_that(assertthat::is.string(instrument), msg = "'instrument' must be a character vector")
+    checkmate::assert_string(concentration_unit, null.ok = TRUE, min.chars = 1L)
+    checkmate::assert_class(drug_units, "data.frame", null.ok = TRUE)
 
     if (data.table::is.data.table(df_template_files)) {
       template_file <- df_template_files$datapath # for the shiny app
@@ -61,6 +80,12 @@ load_data <-
                                           headers[["barcode"]])
     data <- checked$data
     loaded$events <- checked$events
+
+    # the unit of each drug; the unit columns leave the tables here, before anything builds keys
+    # from them. Only the plates that have data, and their templates, take part.
+    units <- .resolve_units_of_plates(manifest, treatments, data, headers, concentration_unit, drug_units)
+    manifest <- .drop_unit_columns(manifest)
+    treatments <- .drop_unit_columns(treatments)
 
     template_paths <- if (data.table::is.data.table(df_template_files)) template_file else template_filename
     results <- if (data.table::is.data.table(results_file)) {
@@ -96,7 +121,8 @@ load_data <-
     return(list(
       manifest = manifest,
       treatments = treatments,
-      data = data
+      data = data,
+      units = units
     ))
   }
 
@@ -143,6 +169,12 @@ load_data <-
 #' the rest of gDRimport.
 #' Combination data may add \code{Gnumber_2} and \code{Concentration_2}.
 #' \code{Duration}, \code{Concentration} and \code{ReadoutValue} must be numeric.
+#'
+#' The concentration unit can be given in the columns \code{Unit} (the unit of
+#' \code{Gnumber}) and \code{Unit_2} (the unit of \code{Gnumber_2}). They are returned as
+#' they are, so the table has to go through \code{\link{resolve_concentration_units}}, which
+#' resolves the unit of each drug and removes the columns: a unit column that is empty on the
+#' control wells must not reach the data processing.
 #'
 #' @param long_table_file character, path to a single CSV/TSV file with the long
 #' table. The field separator is detected automatically.
@@ -248,6 +280,8 @@ load_manifest <- function(manifest_file) {
 
 
   manifest_data <- read_in_manifest_file(manifest_file, available_formats)
+  # manifests that give a unit and manifests that do not can be read together
+  manifest_data <- .pad_unit_columns(manifest_data)
   headers <- gDRutils::validate_identifiers(do.call(rbind, manifest_data), req_ids = "barcode")
 
   # Set character type to barcode
@@ -309,7 +343,7 @@ read_in_manifest_file <- function(manifest_file, available_formats) {
                                    "tsv")) {
 
       df <- tryCatch({
-        stats::na.omit(data.table::fread(
+        .na_omit_except_units(data.table::fread(
           x, sep = "\t", header = TRUE, na.strings = c("", "NA")))
       }, error = function(e) {
         exception_data <- get_exception_data(12)
@@ -383,6 +417,11 @@ load_templates <- function(df_template_files) {
     futile.logger::flog.info("Reading %s with load_templates_tsv", template_filename[idx])
     all_templates_2 <-
       load_templates_tsv(template_file[idx], template_filename[idx])
+    if (NROW(all_templates) > 0L) {
+      padded <- .pad_unit_columns(list(all_templates, all_templates_2))
+      all_templates <- padded[[1L]]
+      all_templates_2 <- padded[[2L]]
+    }
     all_templates <- rbind(all_templates, all_templates_2)
   }
 
@@ -489,10 +528,10 @@ load_templates_tsv <-
 
     # read columns in files
     templates <- lapply(template_file, function(x) {
-      stats::na.omit(data.table::fread(x,
-                                       sep = "\t",
-                                       header = TRUE,
-                                       na.strings = c("", "NA")))
+      .na_omit_except_units(data.table::fread(x,
+                                              sep = "\t",
+                                              header = TRUE,
+                                              na.strings = c("", "NA")))
     })
     names(templates) <- template_filename
     # check WellRow/WellColumn is present in each df
@@ -536,6 +575,8 @@ read_in_tsv_template_files <- function(template_file, template_filename, templat
       # 1) check that the sheet names are ok and 2) identify drug_identifier sheet (case insensitive)
       Gnumber_idx <- grep(paste0(gDRutils::get_env_identifiers("drug"), "$"),
                           colnames(templates[[iF]]), ignore.case = TRUE)
+      # a unit column is named Unit: a name with 'Concentration' in it would be counted as one
+      .refuse_concentration_lookalikes(colnames(templates[[iF]]), template_filename[iF])
       Conc_idx <-
         grepl("Concentration", colnames(templates[[iF]]), ignore.case = TRUE)
       # case of untreated plate
@@ -579,7 +620,8 @@ read_in_tsv_template_files <- function(template_file, template_filename, templat
         check_metadata_names(colnames(df_template), df_name = template_filename[iF])
       df_template
     })
-    do.call(rbind, tmpl_l)
+    # templates that give a unit and templates that do not can be bound
+    do.call(rbind, .pad_unit_columns(tmpl_l))
 }
 
 #' Load templates from xlsx
@@ -786,6 +828,8 @@ validate_template_xlsx <- function(template_file, template_filename, template_sh
       # first check that the sheet names are ok
       # identify drug_identifier sheet
       Gnumber_idx <- which(template_sheets[[idx]] %in% gDRutils::get_env_identifiers("drug"))
+      # a unit sheet is named Unit: a name with 'Concentration' in it would be counted as one
+      .refuse_concentration_lookalikes(template_sheets[[idx]], template_filename[[idx]])
       Conc_idx <-
         grepl("Concentration", template_sheets[[idx]], ignore.case = TRUE)
       # case of untreated plate
@@ -1699,6 +1743,7 @@ check_metadata_req_col_names <- function(col_df, df_name, df_type) {
         toString(expected_headers[!(expected_headers %in% col_df)])))
     }
     if (df_type == "template_treatment") {
+      .refuse_concentration_lookalikes(col_df, df_name)
       # assess if multiple drugs and proper pairing
       n_drug <- agrep(gDRutils::get_env_identifiers("drug"), col_df, ignore.case = TRUE)
       n_conc <- agrep("Concentration", col_df, ignore.case = TRUE)

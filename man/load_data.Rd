@@ -8,7 +8,9 @@ load_data(
   manifest_file,
   df_template_files,
   results_file,
-  instrument = "EnVision"
+  instrument = "EnVision",
+  concentration_unit = NULL,
+  drug_units = NULL
 )
 }
 \arguments{
@@ -21,12 +23,29 @@ or character with file path of templates file(s)}
 or character with file path of results file(s)}
 
 \item{instrument}{character}
+
+\item{concentration_unit}{string or \code{NULL}, the concentration unit of every drug that no
+more specific level gives a unit for; see \code{\link{resolve_concentration_units}}.}
+
+\item{drug_units}{\code{NULL} or a \code{data.frame} with the columns \code{drug} and
+\code{unit}, the unit of the drugs it lists; see \code{\link{resolve_concentration_units}}.}
 }
 \value{
-a list with three data.tables for manifest/treatment and results
+a list with the data.tables \code{manifest}, \code{treatments} and \code{data}, and
+\code{units}, the data.table of the unit of each drug (columns \code{drug}, \code{unit},
+\code{source} and \code{level}, see \code{\link{resolve_concentration_units}}).
 }
 \description{
 This functions loads and checks the data file(s)
+}
+\details{
+The concentration unit can be given on the wells of the templates (columns or sheets
+\code{Unit}, \code{Unit_2}, \code{Unit_3}), in a drug table, in the manifest column
+\code{Unit} or by \code{concentration_unit}. \code{load_data()} resolves it to one unit for each
+drug with \code{\link{resolve_concentration_units}}, which always runs: the unit columns are
+removed from the returned manifest and treatments (a unit left on the drug wells, empty on the
+controls, would turn every normalized value into NA), and the units are returned in
+\code{units}. Nothing is converted and nothing warns here.
 }
 \examples{
  td <- get_test_data()

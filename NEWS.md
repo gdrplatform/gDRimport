@@ -1,3 +1,8 @@
+## gDRimport 1.13.6 - 2026-12-11
+* add `resolve_concentration_units()` to resolve the unit of each drug at four input levels
+* read the Unit columns and sheets of templates and manifests, and remove them from the tables
+* add concentration_unit and drug_units to `load_data()`, which also returns the units of the drugs
+
 ## gDRimport 1.13.5 - 2026-12-01
 * add `read_PRISM_l2fc()` to read PRISM's replicate-level log2 fold changes, uncapped, for a refit
 

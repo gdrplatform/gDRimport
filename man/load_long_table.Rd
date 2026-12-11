@@ -29,6 +29,12 @@ in \code{gDRutils}, so this name is not customisable via
 the rest of gDRimport.
 Combination data may add \code{Gnumber_2} and \code{Concentration_2}.
 \code{Duration}, \code{Concentration} and \code{ReadoutValue} must be numeric.
+
+The concentration unit can be given in the columns \code{Unit} (the unit of
+\code{Gnumber}) and \code{Unit_2} (the unit of \code{Gnumber_2}). They are returned as
+they are, so the table has to go through \code{\link{resolve_concentration_units}}, which
+resolves the unit of each drug and removes the columns: a unit column that is empty on the
+control wells must not reach the data processing.
 }
 \examples{
  path <- tempfile(fileext = ".csv")
