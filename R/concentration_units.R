@@ -15,6 +15,12 @@
 # concentration nor a drug identifier), so the resolver returns the tables without them and the
 # units as a separate table.
 #
+# The same holds for every public path from the files to the data processing. load_data() resolves.
+# load_manifest(), load_templates() and load_long_table() are also called on their own, with no
+# resolver after them, so they hand out their tables without the unit columns (and warn when a
+# unit was given) unless keep_units = TRUE, which is what load_data() and the callers that go on to
+# resolve_concentration_units() use (.hand_out()). A column named Unit is a reserved name.
+#
 # The names must not contain the word "Concentration": the template readers pattern-match it
 # (grepl in the TSV and XLSX readers, agrep in check_metadata_req_col_names()).
 
@@ -304,6 +310,32 @@
 }
 
 
+# The table a reader hands out. Unless `keep_units`, the unit columns do not leave the reader. A
+# caller that reads the manifest, the templates and the long table on its own and then builds the
+# keys (gDRcore merge_data() and everything after it) never calls the resolver, and a unit column
+# that is empty on the controls turns every normalized value NA. The units that were given are not
+# used on that path, so they are reported. `reader` is the exported function that was called and
+# `what` describes the table.
+#' @keywords internal
+.hand_out <- function(tbl, what, reader, keep_units) {
+  if (isTRUE(keep_units)) {
+    return(tbl)
+  }
+  ucols <- .unit_columns(names(tbl))
+  given <- ucols[vapply(ucols, function(j) any(!.no_unit(tbl[[j]])), logical(1))]
+  if (length(given)) {
+    warning(sprintf(
+      paste0("%s: the unit column(s) %s give a concentration unit and are taken out of the table, ",
+             "because nothing here uses them: the concentrations count as uM from here on. To use ",
+             "the units, read with %s(..., keep_units = TRUE) and pass the tables to ",
+             "resolve_concentration_units(), or use load_data()."),
+      what, toString(sprintf("'%s'", given)), reader
+    ), call. = FALSE)
+  }
+  .drop_unit_columns(tbl)
+}
+
+
 # Where a unit came from, for the messages: the cells of one drug that got the same unit.
 #' @keywords internal
 .where_text <- function(cells) {
@@ -433,11 +465,17 @@
 #' \code{Concentration_Unit}, is refused with the message to name it \code{Unit}: gDRimport
 #' counts every such name as a concentration.
 #'
-#' @param manifest \code{data.table} of the manifest (\code{load_manifest()$data}) or \code{NULL}.
-#' @param templates \code{data.table} of the templates (\code{\link{load_templates}}) or
-#'   \code{NULL}.
-#' @param long_table \code{data.table} of a long table (\code{\link{load_long_table}}) or
-#'   \code{NULL}.
+#' The readers \code{\link{load_manifest}}, \code{\link{load_templates}} and
+#' \code{\link{load_long_table}} hand out their tables without the unit columns, with a warning
+#' that the units were not used. A table that goes through this function has to be read with
+#' \code{keep_units = TRUE}; \code{\link{load_data}} does both.
+#'
+#' @param manifest \code{data.table} of the manifest (\code{load_manifest(keep_units = TRUE)$data})
+#'   or \code{NULL}.
+#' @param templates \code{data.table} of the templates
+#'   (\code{\link{load_templates}(keep_units = TRUE)}) or \code{NULL}.
+#' @param long_table \code{data.table} of a long table
+#'   (\code{\link{load_long_table}(keep_units = TRUE)}) or \code{NULL}.
 #' @param drug_units \code{data.frame} with the columns \code{drug} and \code{unit} (the value of
 #'   the drug identifier and its unit), or \code{NULL}.
 #' @param concentration_unit string, the unit of every drug that no other level speaks for, or

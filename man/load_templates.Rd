@@ -4,11 +4,17 @@
 \alias{load_templates}
 \title{Load templates}
 \usage{
-load_templates(df_template_files)
+load_templates(df_template_files, keep_units = FALSE)
 }
 \arguments{
 \item{df_template_files}{data.table, with datapaths and names of results file(s)
 or character with file path of templates file(s)}
+
+\item{keep_units}{flag, whether to return the columns \code{Unit}, \code{Unit_2} and
+\code{Unit_3} of the templates that have them (\code{FALSE} by default, when the columns are
+taken out of the table, with a warning if they gave a unit). Use \code{TRUE} only to pass
+the table to \code{\link{resolve_concentration_units}}: a unit column must not reach
+\code{gDRcore::merge_data()}.}
 }
 \value{
 data.table with templates data

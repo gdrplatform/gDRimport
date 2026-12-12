@@ -45,7 +45,11 @@ The concentration unit can be given on the wells of the templates (columns or sh
 drug with \code{\link{resolve_concentration_units}}, which always runs: the unit columns are
 removed from the returned manifest and treatments (a unit left on the drug wells, empty on the
 controls, would turn every normalized value into NA), and the units are returned in
-\code{units}. Nothing is converted and nothing warns here.
+\code{units}. Nothing is converted and nothing warns here. The readers
+\code{\link{load_manifest}}, \code{\link{load_templates}} and \code{\link{load_long_table}} do
+not return the unit columns unless they are called with \code{keep_units = TRUE}, so a caller
+that reads the files with them and then calls \code{gDRcore::merge_data()} gets tables that
+are safe, and a warning that the units were not used.
 }
 \examples{
  td <- get_test_data()

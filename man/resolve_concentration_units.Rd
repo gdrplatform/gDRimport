@@ -13,13 +13,14 @@ resolve_concentration_units(
 )
 }
 \arguments{
-\item{manifest}{\code{data.table} of the manifest (\code{load_manifest()$data}) or \code{NULL}.}
+\item{manifest}{\code{data.table} of the manifest (\code{load_manifest(keep_units = TRUE)$data})
+or \code{NULL}.}
 
-\item{templates}{\code{data.table} of the templates (\code{\link{load_templates}}) or
-\code{NULL}.}
+\item{templates}{\code{data.table} of the templates
+(\code{\link{load_templates}(keep_units = TRUE)}) or \code{NULL}.}
 
-\item{long_table}{\code{data.table} of a long table (\code{\link{load_long_table}}) or
-\code{NULL}.}
+\item{long_table}{\code{data.table} of a long table
+(\code{\link{load_long_table}(keep_units = TRUE)}) or \code{NULL}.}
 
 \item{drug_units}{\code{data.frame} with the columns \code{drug} and \code{unit} (the value of
 the drug identifier and its unit), or \code{NULL}.}
@@ -87,6 +88,11 @@ not concentrations or drug identifiers build the keys that match the controls. A
 contains the word \code{Concentration} without being a concentration, such as
 \code{Concentration_Unit}, is refused with the message to name it \code{Unit}: gDRimport
 counts every such name as a concentration.
+
+The readers \code{\link{load_manifest}}, \code{\link{load_templates}} and
+\code{\link{load_long_table}} hand out their tables without the unit columns, with a warning
+that the units were not used. A table that goes through this function has to be read with
+\code{keep_units = TRUE}; \code{\link{load_data}} does both.
 }
 \examples{
 templates <- data.table::data.table(

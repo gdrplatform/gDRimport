@@ -86,6 +86,19 @@ load_fixture <- function(fx, ...) {
   suppressMessages(load_data(fx$m_file, fx$t_files, fx$r_files, ...))
 }
 
+# The value of `expr` and the warnings it gave, as list(value, warnings); the messages are muffled.
+with_warnings <- function(expr) {
+  warns <- character()
+  value <- withCallingHandlers(
+    suppressMessages(expr),
+    warning = function(w) {
+      warns <<- c(warns, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    }
+  )
+  list(value = value, warnings = warns)
+}
+
 # A small table of template wells, for the tests of the resolver alone.
 wells_table <- function(template = "T1.tsv", ...) {
   dt <- data.table::data.table(

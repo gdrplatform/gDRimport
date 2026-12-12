@@ -232,7 +232,7 @@ test_that("a long table with Unit and Unit_2 is resolved and keeps its import re
   )
   path <- tempfile(fileext = ".csv")
   data.table::fwrite(lt, path)
-  loaded <- load_long_table(path)
+  loaded <- load_long_table(path, keep_units = TRUE)
   expect_true(all(c("Unit", "Unit_2") %in% names(loaded)))
 
   res <- resolve_concentration_units(long_table = loaded)
@@ -331,7 +331,7 @@ test_that("TSV templates with a unit column keep the wells of controls, and the 
   fx <- tsv_unit_fixture(unit = c(G01 = "nM", G02 = "nM"), unit_2 = c(G03 = "uM", G04 = "uM", G05 = "pM"))
 
   # the wells of controls have no unit: they must not be dropped by the reader
-  tpl <- suppressMessages(load_templates(fx$t_files))
+  tpl <- suppressMessages(load_templates(fx$t_files, keep_units = TRUE))
   expect_true(all(c("Unit", "Unit_2") %in% names(tpl)))
   expect_equal(NROW(tpl), NROW(base$treatments))
   expect_true(anyNA(tpl$Unit))
@@ -389,7 +389,7 @@ test_that("XLSX templates with Unit sheets are read per drug and the tables come
   unit_2 <- stats::setNames(rep("pM", length(slot2)), slot2)
   fx <- xlsx_unit_fixture(unit = unit, unit_2 = unit_2)
 
-  tpl <- suppressMessages(load_templates(fx$t_files))
+  tpl <- suppressMessages(load_templates(fx$t_files, keep_units = TRUE))
   expect_true(all(c("Unit", "Unit_2") %in% names(tpl)))
   expect_equal(NROW(tpl), NROW(base$treatments))
 
@@ -420,7 +420,7 @@ test_that("a TSV manifest with a unit for some plates keeps all plates, and the 
   fx <- tsv_unit_fixture(manifest_unit = c(
     Plate1 = "nM", Plate2 = "nM", Plate3 = "nM", Plate4 = "nM", Plate5 = "nM", Plate6 = "nM"
   ))
-  mf <- suppressMessages(load_manifest(fx$m_file))
+  mf <- suppressMessages(load_manifest(fx$m_file, keep_units = TRUE))
   # the plates without a unit (the untreated ones) are not dropped by the reader
   expect_equal(NROW(mf$data), 8L)
   expect_true("Unit" %in% names(mf$data))
@@ -437,7 +437,7 @@ test_that("an XLSX manifest with a unit is read the same way, with xlsx and with
   base <- load_fixture(xlsx_unit_fixture())
   fx <- xlsx_unit_fixture(manifest_unit = stats::setNames(rep("ug/mL", NROW(base$manifest)),
                                                           base$manifest$Barcode))
-  mf <- suppressMessages(load_manifest(fx$m_file))
+  mf <- suppressMessages(load_manifest(fx$m_file, keep_units = TRUE))
   expect_true("Unit" %in% names(mf$data))
   ld <- load_fixture(fx)
   expect_false(any(is_unit_name(names(ld$manifest))))
@@ -457,7 +457,7 @@ test_that("manifests with and without a unit column can be read together", {
   f2 <- tempfile(fileext = ".tsv")
   data.table::fwrite(m1, f1, sep = "\t")
   data.table::fwrite(m2, f2, sep = "\t")
-  mf <- suppressMessages(load_manifest(c(f1, f2)))
+  mf <- suppressMessages(load_manifest(c(f1, f2), keep_units = TRUE))
   expect_equal(NROW(mf$data), 4L)
   expect_equal(mf$data$Unit, c("nM", "nM", NA, NA))
 })
@@ -466,11 +466,180 @@ test_that("templates with and without a unit column can be read together", {
   fx <- tsv_unit_fixture(unit = c(G01 = "nM", G02 = "nM"))
   # Template_untrt.tsv has no Unit column; neither have the XLSX templates
   fx_x <- xlsx_unit_fixture()
-  tpl <- suppressMessages(load_templates(c(fx$t_files, fx_x$t_files)))
+  tpl <- suppressMessages(load_templates(c(fx$t_files, fx_x$t_files), keep_units = TRUE))
   expect_true("Unit" %in% names(tpl))
   expect_true(all(is.na(tpl$Unit[tpl$Template %in% c("Template_untrt.tsv", basename(fx_x$t_files))])))
   expect_true(any(tpl$Unit %in% "nM"))
   expect_false("Unit_2" %in% names(tpl))
+})
+
+# ---- the paths that do not go through load_data() ----------------------------------------------
+# A caller can read the manifest, the templates and the results with the readers on their own and
+# call gDRcore::merge_data() on them, or load a long table: the resolver is never called, and a
+# unit column that is empty on the controls would turn every normalized value NA. The readers do
+# not return the unit columns unless asked to (keep_units = TRUE, for the resolver), and warn when
+# a unit that was given is taken out. What a caller gets from them is what load_data() returns.
+
+test_that("templates with a Unit on some rows come back from load_templates without it, with a warning", {
+  base <- load_fixture(tsv_unit_fixture())
+  fx <- tsv_unit_fixture(unit = c(G01 = "nM", G02 = "nM"), unit_2 = c(G03 = "uM", G04 = "uM", G05 = "pM"))
+
+  res <- with_warnings(load_templates(fx$t_files))
+  # no unit column is left, and the wells of the controls, where the unit is empty, are kept
+  expect_false(any(is_unit_name(names(res$value))))
+  expect_equal(NROW(res$value), NROW(base$treatments))
+  expect_equal(res$value, base$treatments)
+  # the table is the one of load_data(), which does not warn
+  ld <- with_warnings(load_fixture(fx))
+  expect_length(ld$warnings, 0L)
+  expect_equal(res$value, ld$value$treatments)
+  # one warning: what was taken out, from which reader, and how to keep it
+  expect_length(res$warnings, 1L)
+  expect_match(res$warnings, "templates: the unit column(s) 'Unit', 'Unit_2'", fixed = TRUE)
+  expect_match(res$warnings, "load_templates(..., keep_units = TRUE)", fixed = TRUE)
+  expect_match(res$warnings, "resolve_concentration_units()", fixed = TRUE)
+
+  # with keep_units the columns are returned, nothing warns, and the resolver gives the same units
+  # as the call of load_data above
+  kept <- with_warnings(load_templates(fx$t_files, keep_units = TRUE))
+  expect_length(kept$warnings, 0L)
+  expect_true(all(c("Unit", "Unit_2") %in% names(kept$value)))
+  resolved <- resolve_concentration_units(templates = kept$value)
+  expect_equal(resolved$templates, res$value)
+  expect_equal(resolved$units[, c("drug", "unit")], ld$value$units[, c("drug", "unit")])
+})
+
+test_that("XLSX templates with Unit sheets come back from load_templates without them, with a warning", {
+  base <- load_fixture(xlsx_unit_fixture())
+  slot1 <- setdiff(unique(base$treatments$Gnumber), c(NA, "vehicle"))
+  fx <- xlsx_unit_fixture(unit = stats::setNames(rep("nM", length(slot1)), slot1))
+  res <- with_warnings(load_templates(fx$t_files))
+  expect_false(any(is_unit_name(names(res$value))))
+  expect_equal(res$value, base$treatments)
+  expect_length(res$warnings, 1L)
+  expect_match(res$warnings, "templates: the unit column(s) 'Unit'", fixed = TRUE)
+  expect_true("Unit" %in% names(load_templates(fx$t_files, keep_units = TRUE)))
+})
+
+test_that("a manifest with a Unit comes back from load_manifest without it, with a warning", {
+  base <- load_fixture(tsv_unit_fixture())
+  base_headers <- suppressMessages(load_manifest(tsv_unit_fixture()$m_file))$headers
+  fx <- tsv_unit_fixture(manifest_unit = c(Plate1 = "nM", Plate2 = "nM", Plate3 = "nM", Plate4 = "nM",
+                                           Plate5 = "nM", Plate6 = "nM"))
+  res <- with_warnings(load_manifest(fx$m_file))
+  expect_false(any(is_unit_name(names(res$value$data))))
+  # the plates that give no unit are kept, and the table is the one of load_data()
+  expect_equal(NROW(res$value$data), 8L)
+  expect_equal(res$value$data, base$manifest)
+  expect_equal(res$value$data, load_fixture(fx)$manifest)
+  expect_equal(res$value$headers, base_headers)
+  expect_length(res$warnings, 1L)
+  expect_match(res$warnings, "manifest: the unit column(s) 'Unit'", fixed = TRUE)
+  expect_match(res$warnings, "load_manifest(..., keep_units = TRUE)", fixed = TRUE)
+
+  # an XLSX manifest is the same
+  base_x <- load_fixture(xlsx_unit_fixture())
+  fx_x <- xlsx_unit_fixture(manifest_unit = stats::setNames(rep("nM", NROW(base_x$manifest)),
+                                                            base_x$manifest$Barcode))
+  res_x <- with_warnings(load_manifest(fx_x$m_file))
+  expect_false(any(is_unit_name(names(res_x$value$data))))
+  expect_equal(res_x$value$data, base_x$manifest)
+  expect_length(res_x$warnings, 1L)
+
+  kept <- with_warnings(load_manifest(fx$m_file, keep_units = TRUE))
+  expect_length(kept$warnings, 0L)
+  expect_true("Unit" %in% names(kept$value$data))
+})
+
+test_that("a long table with Unit and Unit_2 comes back from load_long_table without them, with a warning", {
+  lt <- data.table::data.table(
+    Gnumber = c("vehicle", "G1", "G1", "G2"), Gnumber_2 = c("vehicle", "vehicle", "G3", "vehicle"),
+    clid = "CL1", Duration = 72, Concentration = c(0, 1, 2, 1), Concentration_2 = c(0, 0, 1, 0),
+    ReadoutValue = 100, Unit = c(NA, "nM", "nM", "ug/mL"), Unit_2 = c(NA, NA, "pM", NA)
+  )
+  path <- tempfile(fileext = ".csv")
+  data.table::fwrite(lt, path)
+
+  res <- with_warnings(load_long_table(path))
+  expect_false(any(is_unit_name(names(res$value))))
+  expect_equal(names(res$value), setdiff(names(lt), c("Unit", "Unit_2")))
+  expect_equal(NROW(res$value), 4L)
+  # the import record is kept
+  expect_false(is.null(get_import_provenance(res$value)))
+  expect_length(res$warnings, 1L)
+  expect_match(res$warnings, "long table: the unit column(s) 'Unit', 'Unit_2'", fixed = TRUE)
+  expect_match(res$warnings, "load_long_table(..., keep_units = TRUE)", fixed = TRUE)
+
+  # for the resolver: the columns are returned, nothing warns, and the table that comes back from
+  # the resolver is the one that the reader hands out by default
+  kept <- with_warnings(load_long_table(path, keep_units = TRUE))
+  expect_length(kept$warnings, 0L)
+  expect_true(all(c("Unit", "Unit_2") %in% names(kept$value)))
+  resolved <- resolve_concentration_units(long_table = kept$value)
+  expect_equal(no_record(resolved$long_table), no_record(res$value))
+  expect_equal(resolved$units$unit, c("nM", "ug/mL", "pM"))
+  expect_error(load_long_table(path, keep_units = "yes"), "keep_units")
+})
+
+test_that("the readers take out a unit column that is empty without a warning", {
+  fx <- tsv_unit_fixture()
+  # a template and a manifest with the column Unit and no value in it
+  tpl_file <- fx$t_files[[1L]]
+  tpl <- data.table::fread(tpl_file, sep = "\t")
+  data.table::set(tpl, j = "Unit", value = NA_character_)
+  data.table::fwrite(tpl, tpl_file, sep = "\t", na = "")
+  mf <- data.table::fread(fx$m_file, sep = "\t")
+  data.table::set(mf, j = "Unit", value = NA_character_)
+  data.table::fwrite(mf, fx$m_file, sep = "\t", na = "")
+  base <- load_fixture(tsv_unit_fixture())
+
+  res <- with_warnings(load_templates(fx$t_files))
+  expect_length(res$warnings, 0L)
+  expect_equal(res$value, base$treatments)
+  res <- with_warnings(load_manifest(fx$m_file))
+  expect_length(res$warnings, 0L)
+  expect_equal(res$value$data, base$manifest)
+
+  # and tables without any unit column are what they were
+  plain <- tsv_unit_fixture()
+  expect_length(with_warnings(load_templates(plain$t_files))$warnings, 0L)
+  expect_length(with_warnings(load_manifest(plain$m_file))$warnings, 0L)
+})
+
+test_that("the tables of the separate readers are the tables of load_data(), results included", {
+  fx <- tsv_unit_fixture(
+    unit = c(G01 = "nM", G02 = "nM"), unit_2 = c(G03 = "uM", G04 = "uM", G05 = "pM"),
+    manifest_unit = c(Plate1 = "nM", Plate2 = "nM", Plate3 = "nM", Plate4 = "nM", Plate5 = "nM", Plate6 = "nM")
+  )
+  ld <- load_fixture(fx)
+  mf <- suppressWarnings(suppressMessages(load_manifest(fx$m_file)))
+  tpl <- suppressWarnings(suppressMessages(load_templates(fx$t_files)))
+  res <- suppressMessages(load_results(fx$r_files, "EnVision", headers = mf$headers))
+  expect_equal(mf$data, ld$manifest)
+  expect_equal(tpl, ld$treatments)
+  expect_equal(no_record(res), no_record(ld$data))
+})
+
+test_that("load_manifest and load_long_table refuse a unit column named Concentration_Unit", {
+  fx <- tsv_unit_fixture()
+  mf <- data.table::fread(fx$m_file, sep = "\t")
+  data.table::set(mf, j = "Concentration_Unit", value = "nM")
+  data.table::fwrite(mf, fx$m_file, sep = "\t", na = "")
+  expect_error(suppressMessages(load_manifest(fx$m_file)), "name it Unit")
+  expect_error(suppressMessages(load_manifest(fx$m_file, keep_units = TRUE)), "name it Unit")
+
+  lt <- data.table::data.table(Gnumber = "G1", clid = "CL1", Duration = 72, Concentration = 1,
+                               ReadoutValue = 100, Concentration_Unit = "nM")
+  path <- tempfile(fileext = ".csv")
+  data.table::fwrite(lt, path)
+  expect_error(load_long_table(path), "name it Unit")
+  expect_error(load_long_table(path, keep_units = TRUE), "name it Unit")
+})
+
+test_that("keep_units is a flag in the readers", {
+  fx <- tsv_unit_fixture()
+  expect_error(load_templates(fx$t_files, keep_units = NA), "keep_units")
+  expect_error(suppressMessages(load_manifest(fx$m_file, keep_units = "TRUE")), "keep_units")
 })
 
 test_that("the run argument and the drug table pass through load_data", {

@@ -4,11 +4,14 @@
 \alias{load_long_table}
 \title{Load long table}
 \usage{
-load_long_table(long_table_file)
+load_long_table(long_table_file, keep_units = FALSE)
 }
 \arguments{
 \item{long_table_file}{character, path to a single CSV/TSV file with the long
 table. The field separator is detected automatically.}
+
+\item{keep_units}{flag, whether to return the unit columns (\code{FALSE} by default). Use
+\code{TRUE} only to pass the table to \code{\link{resolve_concentration_units}}.}
 }
 \value{
 a \code{data.table} with the validated long table
@@ -31,10 +34,12 @@ Combination data may add \code{Gnumber_2} and \code{Concentration_2}.
 \code{Duration}, \code{Concentration} and \code{ReadoutValue} must be numeric.
 
 The concentration unit can be given in the columns \code{Unit} (the unit of
-\code{Gnumber}) and \code{Unit_2} (the unit of \code{Gnumber_2}). They are returned as
-they are, so the table has to go through \code{\link{resolve_concentration_units}}, which
-resolves the unit of each drug and removes the columns: a unit column that is empty on the
-control wells must not reach the data processing.
+\code{Gnumber}) and \code{Unit_2} (the unit of \code{Gnumber_2}). A unit column that is empty
+on the control wells must not reach the data processing, so the columns are not returned:
+they are taken out of the table, with a warning that the units are not used. With
+\code{keep_units = TRUE} they are returned as they are, and the table has to go through
+\code{\link{resolve_concentration_units}}, which resolves the unit of each drug and removes
+the columns.
 }
 \examples{
  path <- tempfile(fileext = ".csv")
