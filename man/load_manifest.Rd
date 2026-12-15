@@ -4,10 +4,16 @@
 \alias{load_manifest}
 \title{Load manifest}
 \usage{
-load_manifest(manifest_file)
+load_manifest(manifest_file, keep_units = FALSE)
 }
 \arguments{
 \item{manifest_file}{character, file path(s) to manifest(s)}
+
+\item{keep_units}{flag, whether to return the column \code{Unit} when the manifest has one
+(\code{FALSE} by default, when the column is taken out of the table, with a warning if it
+gave a unit). Use \code{TRUE} only to pass the table to
+\code{\link{resolve_concentration_units}}: a unit column must not reach
+\code{gDRcore::merge_data()}.}
 }
 \value{
 list with manifest data.table and headers
