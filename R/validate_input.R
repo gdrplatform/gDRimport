@@ -111,7 +111,7 @@ validate_gdr_input <- function(paths,
     stop(sprintf("Path(s) not found: %s", toString(missing_paths)), call. = FALSE)
   }
 
-  files <- .classify_input_files(.collect_input_files(paths))
+  files <- .classify_input_files(.collect_input_files(paths), instrument)
   if (fix) return(.validate_and_fix(files, type, instrument, id_patterns, output_dir))
   data_type <- if (type == "auto") .detect_data_type(files) else type
   findings <- .safely(switch(
@@ -321,9 +321,10 @@ print.gdr_validation <- function(x, ...) {
 # prism_data, prism_meta, prism_cell_lines, prism_treatment, prism_drc, mae, d300 or unknown.
 # Manifests are found first, so the templates they reference are recognised by name
 # even when they cannot be loaded on their own (a template that holds only the
-# untreated wells, or one whose sheets are misnamed).
+# untreated wells, or one whose sheets are misnamed). detect_file_format() does not
+# recognise Incucyte exports, so with instrument = "Incucyte" the remaining tables are raw.
 #' @keywords internal
-.classify_input_files <- function(files) {
+.classify_input_files <- function(files, instrument = NULL) {
   out <- data.table::data.table(
     file = basename(files),
     path = files,
@@ -341,7 +342,7 @@ print.gdr_validation <- function(x, ...) {
   }
   referenced <- .referenced_templates(files[out$role == "manifest"])
   for (i in tabular[out$role[tabular] == "unknown"]) {
-    cls <- .classify_table_file(files[i], referenced)
+    cls <- .classify_table_file(files[i], referenced, instrument)
     out$role[i] <- cls[["role"]]
     out$format[i] <- cls[["format"]]
   }
@@ -392,7 +393,7 @@ print.gdr_validation <- function(x, ...) {
 
 
 #' @keywords internal
-.classify_table_file <- function(path, referenced) {
+.classify_table_file <- function(path, referenced, instrument = NULL) {
   ext <- .file_ext(path)
   is_xlsx <- ext %in% c("xlsx", "xls")
   kind <- .long_table_kind(path)
@@ -415,6 +416,9 @@ print.gdr_validation <- function(x, ...) {
   fmt <- .quietly(detect_file_format(path))$value
   if (!is.null(fmt) && fmt %in% c("EnVision", "EnVision_new", "Tecan")) {
     return(list(role = "raw", format = fmt))
+  }
+  if (identical(instrument, "Incucyte")) {
+    return(list(role = "raw", format = "Incucyte"))
   }
   list(role = "unknown", format = NA_character_)
 }
@@ -533,7 +537,7 @@ print.gdr_validation <- function(x, ...) {
     return(.bind_findings(out))
   }
 
-  manifest_check <- .check_manifest(manifest)
+  manifest_check <- .check_manifest(manifest, instrument)
   m <- manifest_check$manifest
   # a template that cannot be read is reported by load_data below
   cache <- tryCatch(.read_templates(templates), error = function(e) list())
@@ -585,9 +589,10 @@ print.gdr_validation <- function(x, ...) {
 
 
 # Load the manifest(s) and check Duration; returns the findings and the loaded manifest
-# (NULL when it does not load).
+# (NULL when it does not load). Incucyte exports carry the time of each readout, so an
+# empty Duration column is expected there.
 #' @keywords internal
-.check_manifest <- function(manifest) {
+.check_manifest <- function(manifest, instrument = NULL) {
   res <- .quietly(load_manifest(manifest))
   if (!is.null(res$error)) {
     code <- .exception_code_from_message(res$error)
@@ -597,7 +602,9 @@ print.gdr_validation <- function(x, ...) {
   m <- res$value
   out <- list(.finding("manifest", "PASS", sprintf("Manifest loaded (%d plate(s)).", NROW(m$data))))
   duration_col <- m$headers[["duration"]]
-  if (!is.null(duration_col) && duration_col %in% names(m$data)) {
+  has_duration <- !is.null(duration_col) && duration_col %in% names(m$data)
+  if (has_duration && identical(instrument, "Incucyte")) has_duration <- !all(is.na(m$data[[duration_col]]))
+  if (has_duration) {
     duration <- suppressWarnings(as.numeric(m$data[[duration_col]]))
     if (any(is.na(duration))) {
       out <- c(out, list(.finding("duration", "WARN", sprintf(
@@ -907,11 +914,13 @@ print.gdr_validation <- function(x, ...) {
 
 
 # Readouts that share a barcode and well with another readout of a different value
-# (load_results() already drops exact repeats).
+# (load_results() already drops exact repeats). Time-course readouts of one well differ
+# by Duration, so it is part of the key when the data carry it.
 #' @keywords internal
 .check_duplicate_wells <- function(data, headers) {
   keys <- c(headers[["barcode"]], gDRutils::get_env_identifiers("well_position"))
   if (!all(keys %in% names(data))) return(NULL)
+  keys <- c(keys, intersect(headers[["duration"]], names(data)))
   key <- do.call(paste, c(lapply(keys, function(k) as.character(data[[k]])), sep = " "))
   dup <- duplicated(key)
   if (!any(dup)) return(.finding("duplicate_wells", "PASS", "No barcode and well is read twice."))
@@ -1077,13 +1086,20 @@ print.gdr_validation <- function(x, ...) {
   control <- .is_control_well(wells, barcode)
   plates <- unique(barcode)
   rows <- split(seq_len(NROW(wells)), factor(barcode, levels = plates))
+  # a time-course plate has one readout per well and Duration, so count distinct wells
+  well_cols <- intersect(gDRutils::get_env_identifiers("well_position"), names(wells))
+  well_id <- if (length(well_cols) > 0L) {
+    do.call(paste, c(lapply(well_cols, function(k) as.character(wells[[k]])), sep = " "))
+  } else {
+    as.character(seq_len(NROW(wells)))
+  }
   first_value <- function(col) {
     if (is.null(col) || !col %in% names(wells)) return(rep(NA_character_, length(plates)))
     vapply(rows, function(i) as.character(wells[[col]][i[1]]), character(1))
   }
   data.table::data.table(
     barcode = plates,
-    n_wells = lengths(rows),
+    n_wells = vapply(rows, function(i) length(unique(well_id[i])), integer(1)),
     median = vapply(rows, function(i) stats::median(readout[i], na.rm = TRUE), numeric(1)),
     sd = vapply(rows, function(i) stats::sd(readout[i], na.rm = TRUE), numeric(1)),
     control_median = vapply(rows, function(i) {
