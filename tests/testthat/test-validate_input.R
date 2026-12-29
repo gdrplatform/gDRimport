@@ -337,6 +337,26 @@ test_that("validate_gdr_input reports raw data from several instruments and long
   expect_finding(res, "long_format_treatment", "FAIL", status_code = 42L)
 })
 
+test_that("validate_gdr_input reads Incucyte time-course input", {
+  td <- get_test_data()
+  inputs <- copy_inputs(c(manifest_path(td), template_path(td)))
+  results <- load_results(result_path(td), instrument = "EnVision")
+  raw <- write_incucyte_results(results, dirname(inputs[1]))
+  paths <- c(inputs, raw)
+
+  res <- validate_gdr_input(paths, type = "bench", instrument = "Incucyte")
+  raw_files <- res$files[res$files$file %in% basename(raw)]
+  expect_identical(unique(raw_files$role), "raw")
+  expect_identical(unique(raw_files$format), "Incucyte")
+  expect_finding(res, "duplicate_wells", "PASS")
+  expect_no_warn_fail(res)
+
+  # detect_file_format() cannot tell an Incucyte export, so it needs the instrument
+  res_auto <- validate_gdr_input(paths, type = "bench")
+  expect_finding(res_auto, "files", "FAIL", 43L)
+})
+
+
 test_that("validate_gdr_input checks PRISM input", {
   testdata <- function(f) system.file("testdata", f, package = "gDRimport")
 

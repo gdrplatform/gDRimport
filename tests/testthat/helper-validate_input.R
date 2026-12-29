@@ -89,3 +89,24 @@ expect_no_warn_fail <- function(res, allowed = character(0)) {
   bad <- f[keep]
   expect_identical(sprintf("%s %s: %s", bad$severity, bad$check, bad$detail), character(0))
 }
+
+# Write the readouts of `results` (one row per barcode and well) as Incucyte exports, one
+# csv per plate with a readout at each of `hours`; returns the paths of the files.
+write_incucyte_results <- function(results, dir, hours = c(0, 72)) {
+  barcode <- gDRutils::get_env_identifiers("barcode")[1]
+  wells <- gDRutils::get_env_identifiers("well_position")
+  vapply(split(results, results[[barcode]]), function(plate) {
+    path <- file.path(dir, sprintf("incucyte_%s.csv", plate[[barcode]][1]))
+    well_names <- paste0(plate[[wells[1]]], plate[[wells[2]]])
+    readouts <- vapply(seq_along(hours), function(k) {
+      paste(c(sprintf("1/1/26 %d:00", k), hours[k], plate$ReadoutValue * k), collapse = ",")
+    }, character(1))
+    # the reader takes the header block as a table, so every line has the same width
+    pad <- function(...) paste(c(..., rep("", length(well_names) + 2L - length(c(...)))), collapse = ",")
+    writeLines(c(pad("Vessel Name: test"), pad("Metric: Count"), pad("Notes:"),
+                 pad("Barcode", plate[[barcode]][1]),
+                 paste(c("Date Time", "Elapsed", well_names), collapse = ","),
+                 readouts), path)
+    path
+  }, character(1), USE.NAMES = FALSE)
+}

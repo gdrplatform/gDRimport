@@ -1,3 +1,7 @@
+## gDRimport 1.13.7 - 2026-12-28
+* fix validate_gdr_input() for Incucyte input: read the exports as raw data with instrument = "Incucyte"
+* fix the duplicate well and well count checks of validate_gdr_input() on time-course readouts
+
 ## gDRimport 1.13.6 - 2026-12-11
 * add `resolve_concentration_units()` to resolve the unit of each drug at four input levels
 * read Unit columns of templates, manifests and long tables; the readers drop them with a warning unless keep_units
@@ -399,4 +403,5 @@
 
 ## gDRimport 0.0.1 - 2021-06-22
 * introduce initial release -  importing fucntions moved from gDRcore package
+
 
