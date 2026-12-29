@@ -351,9 +351,33 @@ test_that("validate_gdr_input reads Incucyte time-course input", {
   expect_finding(res, "duplicate_wells", "PASS")
   expect_no_warn_fail(res)
 
-  # detect_file_format() cannot tell an Incucyte export, so it needs the instrument
+  # the exports are recognised without the instrument too
   res_auto <- validate_gdr_input(paths, type = "bench")
-  expect_finding(res_auto, "files", "FAIL", 43L)
+  expect_identical(unique(res_auto$files$format[res_auto$files$file %in% basename(raw)]), "Incucyte")
+  expect_no_warn_fail(res_auto)
+})
+
+test_that("validate_gdr_input leaves an unrelated table next to Incucyte exports unused", {
+  td <- get_test_data()
+  inputs <- copy_inputs(c(manifest_path(td), template_path(td)))
+  results <- load_results(result_path(td), instrument = "EnVision")
+  # three plates, in the manifest and as exports
+  barcode <- gDRutils::get_env_identifiers("barcode")[1]
+  plates <- head(unique(results[[barcode]]), 3L)
+  manifest <- readxl::read_excel(inputs[["manifest.xlsx"]])
+  openxlsx::write.xlsx(manifest[manifest[[barcode]] %in% plates, ], inputs[["manifest.xlsx"]])
+  raw <- write_incucyte_results(results[results[[barcode]] %in% plates, ], dirname(inputs[1]))
+  expect_length(raw, 3L)
+  notes <- file.path(dirname(inputs[1]), "plate_notes.csv")
+  writeLines(c("operator,comment", "AB,incubator door left open", "CD,lid replaced"), notes)
+
+  for (instrument in list("Incucyte", NULL)) {
+    res <- validate_gdr_input(c(inputs, raw, notes), type = "bench", instrument = instrument)
+    expect_identical(res$files$role[res$files$file == "plate_notes.csv"], "unknown")
+    expect_identical(unique(res$files$role[res$files$file %in% basename(raw)]), "raw")
+    expect_identical(res$verdict, "PASS")
+    expect_no_warn_fail(res)
+  }
 })
 
 

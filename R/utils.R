@@ -97,7 +97,8 @@ read_ref_data <- function(inDir, prefix = "ref") {
 #' td2 <- get_test_Tecan_data()
 #' detect_file_format(td2$r_files[1])
 #'
-#' @return string of the detected file format
+#' @return string of the detected file format: "Tecan", "EnVision_new", "Incucyte",
+#' "EnVision" or "long_tsv"
 #'
 #' @export
 detect_file_format <- function(results_file) {
@@ -111,6 +112,8 @@ detect_file_format <- function(results_file) {
                                                     paste(results_data[1, ], collapse = " "))),
                  na.rm = TRUE)) {
     "EnVision_new"
+  } else if (.is_incucyte_export(results_data)) {
+    "Incucyte"
   } else if ("Repeat Barcode" %in% c(
     do.call(paste, results_data[, 2:3]),
     paste(names(results_data[, 2:3]), collapse = " ")
@@ -119,6 +122,17 @@ detect_file_format <- function(results_file) {
   } else {
     "long_tsv"
   }
+}
+
+# An Incucyte export has a row (or header) whose first two cells are "Date Time" and
+# "Elapsed", within the rows load_results_Incucyte() searches for it.
+#' @keywords internal
+.is_incucyte_export <- function(results_data, n_rows = 20L) {
+  if (NCOL(results_data) < 2L) return(FALSE)
+  first_cells <- function(j) {
+    trimws(c(names(results_data)[j], utils::head(as.character(results_data[[j]]), n_rows)))
+  }
+  any(first_cells(1L) == "Date Time" & first_cells(2L) == "Elapsed", na.rm = TRUE)
 }
 
 #' Read excel file and transorm it into data.table object
