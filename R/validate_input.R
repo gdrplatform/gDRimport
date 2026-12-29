@@ -111,7 +111,7 @@ validate_gdr_input <- function(paths,
     stop(sprintf("Path(s) not found: %s", toString(missing_paths)), call. = FALSE)
   }
 
-  files <- .classify_input_files(.collect_input_files(paths), instrument)
+  files <- .classify_input_files(.collect_input_files(paths))
   if (fix) return(.validate_and_fix(files, type, instrument, id_patterns, output_dir))
   data_type <- if (type == "auto") .detect_data_type(files) else type
   findings <- .safely(switch(
@@ -321,10 +321,10 @@ print.gdr_validation <- function(x, ...) {
 # prism_data, prism_meta, prism_cell_lines, prism_treatment, prism_drc, mae, d300 or unknown.
 # Manifests are found first, so the templates they reference are recognised by name
 # even when they cannot be loaded on their own (a template that holds only the
-# untreated wells, or one whose sheets are misnamed). detect_file_format() does not
-# recognise Incucyte exports, so with instrument = "Incucyte" the remaining tables are raw.
+# untreated wells, or one whose sheets are misnamed). A table detect_file_format() does
+# not recognise as plate-reader or Incucyte output stays unknown.
 #' @keywords internal
-.classify_input_files <- function(files, instrument = NULL) {
+.classify_input_files <- function(files) {
   out <- data.table::data.table(
     file = basename(files),
     path = files,
@@ -342,7 +342,7 @@ print.gdr_validation <- function(x, ...) {
   }
   referenced <- .referenced_templates(files[out$role == "manifest"])
   for (i in tabular[out$role[tabular] == "unknown"]) {
-    cls <- .classify_table_file(files[i], referenced, instrument)
+    cls <- .classify_table_file(files[i], referenced)
     out$role[i] <- cls[["role"]]
     out$format[i] <- cls[["format"]]
   }
@@ -393,7 +393,7 @@ print.gdr_validation <- function(x, ...) {
 
 
 #' @keywords internal
-.classify_table_file <- function(path, referenced, instrument = NULL) {
+.classify_table_file <- function(path, referenced) {
   ext <- .file_ext(path)
   is_xlsx <- ext %in% c("xlsx", "xls")
   kind <- .long_table_kind(path)
@@ -414,11 +414,8 @@ print.gdr_validation <- function(x, ...) {
     return(list(role = "raw", format = "long_tsv"))
   }
   fmt <- .quietly(detect_file_format(path))$value
-  if (!is.null(fmt) && fmt %in% c("EnVision", "EnVision_new", "Tecan")) {
+  if (!is.null(fmt) && fmt %in% c("EnVision", "EnVision_new", "Tecan", "Incucyte")) {
     return(list(role = "raw", format = fmt))
-  }
-  if (identical(instrument, "Incucyte")) {
-    return(list(role = "raw", format = "Incucyte"))
   }
   list(role = "unknown", format = NA_character_)
 }
@@ -537,6 +534,10 @@ print.gdr_validation <- function(x, ...) {
     return(.bind_findings(out))
   }
 
+  if (is.null(instrument)) {
+    instrument <- files$format[files$role == "raw"][1]
+    if (is.na(instrument)) instrument <- "EnVision"
+  }
   manifest_check <- .check_manifest(manifest, instrument)
   m <- manifest_check$manifest
   # a template that cannot be read is reported by load_data below
@@ -552,10 +553,6 @@ print.gdr_validation <- function(x, ...) {
     .safely(.check_cellline_ids(m, cache, id_patterns[["cellline"]]))
   ))
 
-  if (is.null(instrument)) {
-    instrument <- files$format[files$role == "raw"][1]
-    if (is.na(instrument)) instrument <- "EnVision"
-  }
   load_check <- .check_load_data(manifest, templates, raw, instrument)
   out <- c(out, list(load_check$findings))
   loaded <- load_check$loaded

@@ -10,7 +10,8 @@ detect_file_format(results_file)
 \item{results_file}{path to results data}
 }
 \value{
-string of the detected file format
+string of the detected file format: "Tecan", "EnVision_new", "Incucyte",
+"EnVision" or "long_tsv"
 }
 \description{
 Detect format of results data

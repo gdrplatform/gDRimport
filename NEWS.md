@@ -1,3 +1,7 @@
+## gDRimport 1.13.8 - 2026-12-29
+* identify Incucyte exports in `detect_file_format()`, so validate_gdr_input() reads them without the instrument
+* fix validate_gdr_input() taking any unrecognised table for Incucyte raw data
+
 ## gDRimport 1.13.7 - 2026-12-28
 * fix validate_gdr_input() for Incucyte input: read the exports as raw data with instrument = "Incucyte"
 * fix the duplicate well and well count checks of validate_gdr_input() on time-course readouts
