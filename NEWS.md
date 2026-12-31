@@ -1,3 +1,6 @@
+## gDRimport 1.13.9 - 2026-12-31
+* change the gDRtestData floor to 1.9.2, the first version with the qs2 test data that the tests read
+
 ## gDRimport 1.13.7 - 2026-12-28
 * fix validate_gdr_input() for Incucyte input: read the exports as raw data with instrument = "Incucyte"
 * fix the duplicate well and well count checks of validate_gdr_input() on time-course readouts

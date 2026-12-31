@@ -1,8 +1,8 @@
 Package: gDRimport
 Type: Package
 Title: Package for handling the import of dose-response data
-Version: 1.13.7
-Date: 2026-12-28
+Version: 1.13.9
+Date: 2026-12-31
 Authors@R: c(
     person("Arkadiusz", "Gladki", role=c("aut", "cre"), email="gladki.arkadiusz@gmail.com",
            comment = c(ORCID = "0000-0002-7059-6378")),
@@ -48,7 +48,7 @@ Imports:
 Suggests:
     BiocStyle,
     CoreGx,
-    gDRtestData (>= 1.7.1),
+    gDRtestData (>= 1.9.2),
     gDRstyle (>= 1.7.1),
     knitr,
     PharmacoGx,
